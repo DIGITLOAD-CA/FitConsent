@@ -1,8 +1,9 @@
-
 homepage: "https://fitconsent.com"
-documentation: "https://fitconsent.com/en/documentation/"
+documentation: "https://fitconsent.com/en/documentation/getting-started-gtm"
 versions:
-  # Latest version
+  # Latest version: the DIGITLOAD-CA/FitConsent commit that contains this template.tpl.
+  - sha: ccdec8a45ff4c27e4c601d834cb242b29704c415
+    changeNotes: "Describe what the tag does in the gallery description"
   - sha: 6957667e953d9169893890a72245223c9c277283
     changeNotes: "Global Privacy Control in the US states that require it, restore the banner's stored Google state for custom categories, optional TikTok hold and Amazon Consent Signal"
   - sha: 74a80f83eaf275cab4d154371faaf787a40574e4
@@ -12,41 +13,3 @@ versions:
   # Older versions
   - sha: 055183a6e6d043af143075a742d97fa86db3ed40
     changeNotes: "Initial release of the FitConsent Tag."
-
-# Metadata for the Community Template Gallery
-info:
-  name: "FitConsent"
-  description: "The official tag for FitConsent, a Consent Management Platform that simplifies GDPR and CCPA compliance with an AI-powered, easy-to-install banner."
-  vendorName: "DIGITLOAD"
-  categories:
-    - MISCELLANEOUS
-  icon: icon.png
-
-# Whether this template has unowned (non-Google) code.
-unowned: true
-
-# Template parameter definitions
-params:
-  - name: tagType
-    displayName: "Tag Type"
-    type: SELECT
-    selectItems:
-      - value: bannerLoader
-        displayName: "FitConsent Banner Loader"
-      - value: consentDefault
-        displayName: "Google Consent Default"
-    simpleValueType: true
-    help: "Select the type of tag to create."
-    valueValidators:
-      - nonEmpty
-
-  - name: websiteId
-    displayName: "FitConsent Website ID"
-    type: TEXT
-    simpleValueType: true
-    help: "Enter the Website ID from your FitConsent dashboard."
-    valueValidators:
-      - nonEmpty
-    enablingConditions:
-      - param: tagType
-        value: bannerLoader

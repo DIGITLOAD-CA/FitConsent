@@ -219,6 +219,14 @@ ___TEMPLATE_PARAMETERS___
             "simpleValueType": true,
             "defaultValue": false,
             "help": "When ad_storage or analytics_storage is denied, ad click, client ID and session ID information is passed in URL parameters across pages of your site. Requires a Conversion Linker tag."
+          },
+          {
+            "type": "TEXT",
+            "name": "gpcSignal",
+            "displayName": "Global Privacy Control signal (optional)",
+            "simpleValueType": true,
+            "valueHint": "{{GPC signal}}",
+            "help": "Keeps advertising denied from the first hit in the US states that require honouring Global Privacy Control. Templates cannot read the browser's GPC signal, so pick a JavaScript Variable whose global variable name is navigator.globalPrivacyControl. Leave empty to rely on the banner: it applies GPC when it loads, and returning visitors keep it from the FitConsent cookie."
           }
         ],
         "enablingConditions": [
@@ -485,7 +493,12 @@ const onConsentChange = (consent) => {
 const applyDefaults = () => {
   const waitForUpdate = makeNumber(data.waitForUpdate);
   const rows = data.regionSettings || [];
-  const gpc = copyFromWindow('navigator.globalPrivacyControl') === true;
+  // Global Privacy Control: templates cannot read navigator.globalPrivacyControl, so it comes from an
+  // optional field (a GTM JavaScript Variable) or from the banner's cookie (gpc: true on a GPC browser).
+  const stored = readStoredConsent();
+  const gpcField = data.gpcSignal;
+  const gpc = gpcField === true || gpcField === 'true' || gpcField === 1 || gpcField === '1' ||
+    (!!stored && stored.gpc === true);
 
   // Region rows and the global row (blank region). Without a global row, everything is denied.
   let rules = [];
@@ -532,7 +545,6 @@ const applyDefaults = () => {
   }
 
   // 4. Returning visitors: apply the stored choice before any other tag fires.
-  const stored = readStoredConsent();
   if (stored) {
     const validMask = typeof stored.gcm === 'number' && stored.gcm >= 0 && stored.gcm < 64 && stored.gcm % 1 === 0;
     const restored = validMask ? consentFromMask(stored.gcm) : consentFromChoices(stored.choices);
@@ -928,21 +940,6 @@ ___WEB_PERMISSIONS___
                   { "type": 1, "string": "execute" }
                 ],
                 "mapValue": [
-                  { "type": 1, "string": "navigator.globalPrivacyControl" },
-                  { "type": 8, "boolean": true },
-                  { "type": 8, "boolean": false },
-                  { "type": 8, "boolean": false }
-                ]
-              },
-              {
-                "type": 3,
-                "mapKey": [
-                  { "type": 1, "string": "key" },
-                  { "type": 1, "string": "read" },
-                  { "type": 1, "string": "write" },
-                  { "type": 1, "string": "execute" }
-                ],
-                "mapValue": [
                   { "type": 1, "string": "fitconsent.onConsentChange" },
                   { "type": 8, "boolean": false },
                   { "type": 8, "boolean": false },
@@ -1155,14 +1152,16 @@ scenarios:
 
     assertThat(uetCalls.length).isEqualTo(1);
     assertThat(uetCalls[0]).isEqualTo({ name: 'uetq', cmd: 'consent', kind: 'default', state: { ad_storage: 'denied', analytics_storage: 'denied' } });
-- name: GPC denies advertising defaults in the US states that require it
+- name: The GPC field denies advertising defaults in the US states that require it
   code: |-
     const defaults = [];
     mock('setDefaultConsentState', function(state) { defaults.push(state); });
-    mock('copyFromWindow', function(key) { return key === 'navigator.globalPrivacyControl' ? true : undefined; });
     mock('injectScript', function(url, onSuccess) { onSuccess(); });
 
-    runCode(baseData);
+    // A GTM JavaScript Variable reading navigator.globalPrivacyControl returns true.
+    const testData = JSON.parse(JSON.stringify(baseData));
+    testData.gpcSignal = true;
+    runCode(testData);
 
     // US and CA-ON keep their row; the 12 GPC states get their own default, then the global one.
     assertThat(defaults.length).isEqualTo(3);
@@ -1174,21 +1173,39 @@ scenarios:
     assertThat(defaults[1].analytics_storage).isEqualTo('granted');
     assertThat(defaults[1].wait_for_update).isEqualTo(500);
     assertThat(defaults[2].region).isUndefined();
-- name: GPC keeps advertising denied for a returning visitor from a GPC state
+- name: GPC from the cookie keeps advertising denied for a returning visitor from a GPC state
   code: |-
     const updates = [];
-    mock('copyFromWindow', function(key) { return key === 'navigator.globalPrivacyControl' ? true : undefined; });
+    const defaults = [];
+    mock('setDefaultConsentState', function(state) { defaults.push(state); });
+    // No GPC field: the banner saved gpc: true in its cookie on the first visit.
     mock('getCookieValues', function(name) {
-      return name === 'fitconsent_given' ? ['{"choices":{"analytics":true,"marketing":true},"geo":{"regionCode":"US-CA"}}'] : [];
+      return name === 'fitconsent_given' ? ['{"choices":{"analytics":true,"marketing":true},"gpc":true,"geo":{"regionCode":"US-CA"}}'] : [];
     });
     mock('updateConsentState', function(state) { updates.push(state); });
     mock('injectScript', function(url, onSuccess) { onSuccess(); });
 
     runCode(baseData);
 
+    assertThat(defaults.length).isEqualTo(3);
+    assertThat(defaults[1].ad_storage).isEqualTo('denied');
     assertThat(updates[0].ad_storage).isEqualTo('denied');
     assertThat(updates[0].ad_personalization).isEqualTo('denied');
     assertThat(updates[0].analytics_storage).isEqualTo('granted');
+- name: A GPC field that is not true changes nothing
+  code: |-
+    const defaults = [];
+    mock('setDefaultConsentState', function(state) { defaults.push(state); });
+    mock('injectScript', function(url, onSuccess) { onSuccess(); });
+
+    // An undefined navigator.globalPrivacyControl reaches the field as an empty value or 'false'.
+    const testData = JSON.parse(JSON.stringify(baseData));
+    testData.gpcSignal = 'false';
+    runCode(testData);
+
+    assertThat(defaults.length).isEqualTo(2);
+    assertThat(defaults[0].region).isEqualTo(['US', 'CA-ON']);
+    assertThat(defaults[1].region).isUndefined();
 - name: Without GPC a returning visitor's marketing choice is restored
   code: |-
     const updates = [];
@@ -1212,10 +1229,10 @@ scenarios:
     });
     mock('injectScript', function(url, onSuccess) { onSuccess(); });
 
-    const data = JSON.parse(JSON.stringify(baseData));
-    data.tiktokConnector = true;
-    data.amazonConnector = true;
-    runCode(data);
+    const testData = JSON.parse(JSON.stringify(baseData));
+    testData.tiktokConnector = true;
+    testData.amazonConnector = true;
+    runCode(testData);
 
     const ttq = queued.filter(function(q) { return q.name === 'ttq'; });
     assertThat(ttq.length).isEqualTo(2);
@@ -1261,5 +1278,5 @@ ___NOTES___
 Created on 8/18/2025, 01:51:16 PM
 Version 2 (2026-10): region-specific defaults, developer ID via gtagSet, wait_for_update,
 ads_data_redaction, url_passthrough, consent restore for returning visitors, single all-in-one tag.
-Global Privacy Control (2026-11): with GPC, advertising stays denied in the US states that require it.
+Global Privacy Control (2026-12): advertising stays denied in the US states that require it, from the optional "Global Privacy Control signal" field (a JavaScript Variable reading navigator.globalPrivacyControl) or the banner cookie's gpc flag. Templates may not read navigator.* themselves (gallery parse error on 6957667).
 Other platforms (2026-11): optional TikTok hold/restore and Amazon Consent Signal dataLayer push.

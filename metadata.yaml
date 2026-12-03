@@ -2,6 +2,8 @@ homepage: "https://fitconsent.com"
 documentation: "https://fitconsent.com/en/documentation/getting-started-gtm"
 versions:
   # Latest version: the DIGITLOAD-CA/FitConsent commit that contains this template.tpl.
+  - sha: b44931d1b0495f9eda9d3abc66aa6e7f7b892375
+    changeNotes: "Global Privacy Control from an optional field (a JavaScript Variable) or the FitConsent cookie; templates cannot read navigator.globalPrivacyControl"
   - sha: ccdec8a45ff4c27e4c601d834cb242b29704c415
     changeNotes: "Describe what the tag does in the gallery description"
   - sha: 6957667e953d9169893890a72245223c9c277283
